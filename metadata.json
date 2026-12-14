@@ -1,0 +1,6 @@
+{
+  "name": "Navora — #temanterbangmu",
+  "description": "Asisten perjalanan digital offline-first, eksplorasi budaya dunia, kamus traveler Navora Lingua, radar checkpoint GPS, jurnal komunitas #temanterbangmu, dan smart travel checklist.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
