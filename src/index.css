@@ -63,3 +63,116 @@
     transform: rotate(-7deg);
   }
 }
+
+/* --- Leaflet + OpenStreetMap canvas --- */
+.leaflet-container {
+  background: #263F35;
+  font-family: var(--font-sans);
+  z-index: 0;
+}
+
+.leaflet-control-zoom a {
+  background: #FAF8F3;
+  color: #263F35;
+  border-color: #D7DDCE;
+}
+
+.leaflet-control-zoom a:hover {
+  background: #E6EAE0;
+}
+
+.leaflet-control-attribution {
+  background: rgba(243, 239, 229, 0.92);
+  color: #263F35;
+  font-size: 10px;
+}
+
+.leaflet-control-attribution a {
+  color: #263F35;
+}
+
+/* Map pins: an editorial chip with a diamond stem that points at the coordinate.
+   Each variant only swaps the colour tokens below. */
+.navora-pin-wrapper {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.navora-pin {
+  --pin-bg: #263F35;
+  --pin-fg: #F3EFE5;
+  --pin-border: #B49A67;
+  --pin-meta: #D7DDCE;
+  --pin-dot: #B49A67;
+
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.navora-pin--city {
+  --pin-bg: #F3EFE5;
+  --pin-fg: #263F35;
+  --pin-meta: #947B4B;
+  --pin-dot: #68765A;
+}
+
+.navora-pin--city.navora-pin--selected {
+  --pin-bg: #B49A67;
+  --pin-fg: #1B2E26;
+  --pin-border: #263F35;
+  --pin-meta: #1B2E26;
+  --pin-dot: #263F35;
+}
+
+.navora-pin__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--pin-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--pin-bg);
+  color: var(--pin-fg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(27, 46, 38, 0.28);
+  transition: transform 150ms ease;
+}
+
+.navora-pin:hover .navora-pin__chip {
+  transform: scale(1.05);
+}
+
+.navora-pin__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--pin-dot);
+}
+
+.navora-pin__meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pin-meta);
+}
+
+.navora-pin__stem {
+  width: 9px;
+  height: 9px;
+  margin-top: -5px;
+  transform: rotate(45deg);
+  background: var(--pin-bg);
+  border-right: 1px solid var(--pin-border);
+  border-bottom: 1px solid var(--pin-border);
+}

@@ -1,15 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  APIProvider,
-  AdvancedMarker,
-  Map as GoogleMap,
-  useMap,
-} from '@vis.gl/react-google-maps';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   ArrowLeft,
   Award,
   Compass,
-  Globe2,
   MapPin,
   Navigation,
 } from 'lucide-react';
@@ -26,36 +21,178 @@ interface ExploreMapViewProps {
 }
 
 const WORLD_CENTER = { lat: 23, lng: 63 };
-const WORLD_ZOOM = 2.1;
+const WORLD_ZOOM = 2.5;
+const CITY_ZOOM = 10;
 
-interface CameraControllerProps {
-  center: { lat: number; lng: number };
-  zoom: number;
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
+
+const mapToggleClass = (active: boolean) =>
+  `rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+    active ? 'bg-[#263F35] text-[#F3EFE5]' : 'text-[#263F35]/75 hover:text-[#263F35]'
+  }`;
+
+interface AtlasCanvasProps {
+  selectedCountry: CountryData | null;
+  selectedCity: CityData | null;
+  stampedCityIds: Set<string>;
+  onSelectCountry: (country: CountryData) => void;
+  onSelectCity: (city: CityData) => void;
 }
 
-const MapCameraController: React.FC<CameraControllerProps> = ({ center, zoom }) => {
-  const map = useMap();
+const PIN_HEIGHT = 46;
+// The chip width grows with the label. The wrapper needs a real box, because
+// Leaflet uses the icon box as the click target.
+const pinWidth = (label: string, extra: number) => Math.round(44 + label.length * 7.4 + extra);
+
+const pinIcon = (
+  label: string,
+  variant: 'country' | 'city',
+  options: { meta?: string; selected?: boolean } = {}
+) => {
+  const extra = variant === 'country' ? 26 : options.meta ? 60 : 14;
+  const width = pinWidth(label, extra);
+  const classes = ['navora-pin', `navora-pin--${variant}`, options.selected ? 'navora-pin--selected' : '']
+    .filter(Boolean)
+    .join(' ');
+
+  return L.divIcon({
+    className: 'navora-pin-wrapper',
+    iconSize: [width, PIN_HEIGHT],
+    iconAnchor: [width / 2, PIN_HEIGHT],
+    html: `<div class="${classes}">
+        <span class="navora-pin__chip">
+          <span class="navora-pin__dot" aria-hidden="true"></span>
+          <span class="navora-pin__name">${label}</span>
+          ${options.meta ? `<span class="navora-pin__meta">${options.meta}</span>` : ''}
+        </span>
+        <span class="navora-pin__stem"></span>
+      </div>`,
+  });
+};
+
+/**
+ * Online map. Leaflet with OpenStreetMap tiles: no API key, no billing.
+ */
+const OnlineAtlasMap: React.FC<AtlasCanvasProps> = ({
+  selectedCountry,
+  selectedCity,
+  stampedCityIds,
+  onSelectCountry,
+  onSelectCity,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markersRef = useRef<L.LayerGroup | null>(null);
+  const handlersRef = useRef({ onSelectCountry, onSelectCity });
 
   useEffect(() => {
-    if (!map) return;
-    map.panTo(center);
-    map.setZoom(zoom);
-  }, [map, center.lat, center.lng, zoom]);
+    handlersRef.current = { onSelectCountry, onSelectCity };
+  }, [onSelectCountry, onSelectCity]);
 
-  return null;
+  // Create the map once.
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: [WORLD_CENTER.lat, WORLD_CENTER.lng],
+      zoom: WORLD_ZOOM,
+      zoomSnap: 0.5,
+      minZoom: 2,
+      maxZoom: 18,
+      worldCopyJump: true,
+      scrollWheelZoom: true,
+      zoomControl: false,
+    });
+
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: OSM_ATTRIBUTION,
+    }).addTo(map);
+
+    markersRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove();
+      mapRef.current = null;
+      markersRef.current = null;
+    };
+  }, []);
+
+  // Zoom and pan when the selection changes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const center: [number, number] = selectedCity
+      ? [selectedCity.coordinates.lat, selectedCity.coordinates.lng]
+      : selectedCountry
+        ? [selectedCountry.coordinates.lat, selectedCountry.coordinates.lng]
+        : [WORLD_CENTER.lat, WORLD_CENTER.lng];
+    const zoom = selectedCity ? CITY_ZOOM : selectedCountry ? selectedCountry.zoom : WORLD_ZOOM;
+    map.flyTo(center, zoom, { duration: 0.8 });
+  }, [selectedCountry, selectedCity]);
+
+  // Draw the country pins, or the city pins of the selected country.
+  useEffect(() => {
+    const layer = markersRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+
+    if (!selectedCountry) {
+      COUNTRIES_DATA.forEach((country) => {
+        L.marker([country.coordinates.lat, country.coordinates.lng], {
+          icon: pinIcon(country.name, 'country', { meta: String(country.cities.length) }),
+          title: `${country.name} (${country.cities.length} kota)`,
+          riseOnHover: true,
+        })
+          .addTo(layer)
+          .on('click', () => handlersRef.current.onSelectCountry(country));
+      });
+      return;
+    }
+
+    selectedCountry.cities.forEach((city) => {
+      L.marker([city.coordinates.lat, city.coordinates.lng], {
+        icon: pinIcon(city.name, 'city', {
+          meta: stampedCityIds.has(city.id) ? 'stempel' : undefined,
+          selected: selectedCity?.id === city.id,
+        }),
+        title: `${city.name} — ${city.nickname}`,
+        riseOnHover: true,
+      })
+        .addTo(layer)
+        .on('click', () => handlersRef.current.onSelectCity(city));
+    });
+  }, [selectedCountry, selectedCity, stampedCityIds]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="h-full w-full"
+      data-testid="leaflet-osm-map"
+      aria-label="Peta interaktif OpenStreetMap"
+    />
+  );
 };
 
 /**
  * Interactive offline cartographic atlas rendered when Airplane Mode is active
  * or if the user toggles offline atlas mode.
  */
-const OfflineAtlasCanvas: React.FC<{
-  selectedCountry: CountryData | null;
-  selectedCity: CityData | null;
-  stampedCityIds: Set<string>;
-  onSelectCountry: (country: CountryData) => void;
-  onSelectCity: (city: CityData) => void;
-}> = ({ selectedCountry, selectedCity, stampedCityIds, onSelectCountry, onSelectCity }) => {
+const OfflineAtlasCanvas: React.FC<AtlasCanvasProps> = ({
+  selectedCountry,
+  selectedCity,
+  stampedCityIds,
+  onSelectCountry,
+  onSelectCity,
+}) => {
   const projectPoint = (lat: number, lng: number) => {
     if (!selectedCountry) {
       // Equirectangular projection framed across Atlantic -> East Asia & Australia (-20..155 lng, -18..62 lat)
@@ -191,7 +328,6 @@ export const ExploreMapView: React.FC<ExploreMapViewProps> = ({
   onSelectCity,
 }) => {
   const isOnline = useOnlineStatus();
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
   const [preferOfflineAtlas, setPreferOfflineAtlas] = useState(false);
 
   const stampedCityIds = useMemo(
@@ -199,19 +335,7 @@ export const ExploreMapView: React.FC<ExploreMapViewProps> = ({
     [stamps]
   );
 
-  const canRenderGoogleMaps = Boolean(apiKey && isOnline && !preferOfflineAtlas);
-
-  const targetCenter = useMemo(() => {
-    if (selectedCity) return selectedCity.coordinates;
-    if (selectedCountry) return selectedCountry.coordinates;
-    return WORLD_CENTER;
-  }, [selectedCountry, selectedCity]);
-
-  const targetZoom = useMemo(() => {
-    if (selectedCity) return 10;
-    if (selectedCountry) return selectedCountry.zoom;
-    return WORLD_ZOOM;
-  }, [selectedCountry, selectedCity]);
+  const canRenderOnlineMap = isOnline && !preferOfflineAtlas;
 
   return (
     <section aria-labelledby="explore-heading" className="space-y-6">
@@ -249,37 +373,27 @@ export const ExploreMapView: React.FC<ExploreMapViewProps> = ({
             </button>
           )}
 
-          {apiKey && (
-            <div
-              className="inline-flex items-center rounded-lg border border-[#D7DDCE] bg-[#E6EAE0] p-1"
-              role="group"
-              aria-label="Mode tampilan peta"
+          <div
+            className="inline-flex items-center rounded-lg border border-[#D7DDCE] bg-[#E6EAE0] p-1"
+            role="group"
+            aria-label="Mode tampilan peta"
+          >
+            <button
+              type="button"
+              onClick={() => setPreferOfflineAtlas(false)}
+              disabled={!isOnline}
+              className={mapToggleClass(canRenderOnlineMap)}
             >
-              <button
-                type="button"
-                onClick={() => setPreferOfflineAtlas(false)}
-                disabled={!isOnline}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
-                  !preferOfflineAtlas && isOnline
-                    ? 'bg-[#263F35] text-[#F3EFE5]'
-                    : 'text-[#263F35]/75 hover:text-[#263F35]'
-                }`}
-              >
-                Google Maps
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreferOfflineAtlas(true)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  preferOfflineAtlas || !isOnline
-                    ? 'bg-[#263F35] text-[#F3EFE5]'
-                    : 'text-[#263F35]/75 hover:text-[#263F35]'
-                }`}
-              >
-                Atlas Offline
-              </button>
-            </div>
-          )}
+              Peta Online
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreferOfflineAtlas(true)}
+              className={mapToggleClass(!canRenderOnlineMap)}
+            >
+              Atlas Offline
+            </button>
+          </div>
         </div>
       </div>
 
@@ -288,90 +402,25 @@ export const ExploreMapView: React.FC<ExploreMapViewProps> = ({
         {/* Map Canvas — Explicit height for CF2 compliance */}
         <div className="lg:col-span-8 flex flex-col">
           <div className="relative h-[430px] sm:h-[520px] lg:h-[580px] w-full overflow-hidden rounded-2xl border border-[#D7DDCE] bg-[#263F35]">
-            {canRenderGoogleMaps && apiKey ? (
-              <APIProvider apiKey={apiKey} libraries={['marker']} language="id" region="ID">
-                <GoogleMap
-                  mapId="DEMO_MAP_ID"
-                  defaultCenter={WORLD_CENTER}
-                  defaultZoom={WORLD_ZOOM}
-                  gestureHandling="greedy"
-                  disableDefaultUI={false}
-                  streetViewControl={false}
-                  mapTypeControl={false}
-                  internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-                  className="h-full w-full"
-                >
-                  <MapCameraController center={targetCenter} zoom={targetZoom} />
-
-                  {!selectedCountry
-                    ? COUNTRIES_DATA.map((country) => (
-                        <AdvancedMarker
-                          key={country.id}
-                          position={country.coordinates}
-                          title={`${country.name} (${country.cities.length} kota)`}
-                          onClick={() => onSelectCountry(country)}
-                        >
-                          <div className="group flex flex-col items-center cursor-pointer">
-                            <div className="flex items-center gap-1.5 rounded-lg border border-[#B49A67] bg-[#263F35] px-2.5 py-1.5 text-xs font-semibold text-[#F3EFE5] shadow-md transition-transform group-hover:scale-105 whitespace-nowrap">
-                              <Globe2 className="h-3.5 w-3.5 text-[#B49A67]" aria-hidden="true" />
-                              <span>{country.name}</span>
-                              <span className="font-mono text-[10px] text-[#D7DDCE]">
-                                {country.cities.length}
-                              </span>
-                            </div>
-                            <div className="h-2.5 w-2.5 -mt-1 rotate-45 border-r border-b border-[#B49A67] bg-[#263F35]" />
-                          </div>
-                        </AdvancedMarker>
-                      ))
-                    : selectedCountry.cities.map((city) => {
-                        const isStamped = stampedCityIds.has(city.id);
-                        const isSelected = selectedCity?.id === city.id;
-                        return (
-                          <AdvancedMarker
-                            key={city.id}
-                            position={city.coordinates}
-                            title={`${city.name} — ${city.nickname}`}
-                            onClick={() => onSelectCity(city)}
-                          >
-                            <div className="group flex flex-col items-center cursor-pointer">
-                              <div
-                                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-lg transition-transform group-hover:scale-105 whitespace-nowrap ${
-                                  isSelected
-                                    ? 'border-[#263F35] bg-[#B49A67] text-[#1B2E26]'
-                                    : 'border-[#B49A67] bg-[#F3EFE5] text-[#263F35]'
-                                }`}
-                              >
-                                {isStamped ? (
-                                  <Award className="h-3.5 w-3.5 text-[#947B4B]" aria-hidden="true" />
-                                ) : (
-                                  <MapPin className="h-3.5 w-3.5 text-[#68765A]" aria-hidden="true" />
-                                )}
-                                <span>{city.name}</span>
-                              </div>
-                              <div
-                                className={`h-2.5 w-2.5 -mt-1 rotate-45 border-r border-b ${
-                                  isSelected
-                                    ? 'border-[#263F35] bg-[#B49A67]'
-                                    : 'border-[#B49A67] bg-[#F3EFE5]'
-                                }`}
-                              />
-                            </div>
-                          </AdvancedMarker>
-                        );
-                      })}
-                </GoogleMap>
-              </APIProvider>
+            {canRenderOnlineMap ? (
+              <OnlineAtlasMap
+                selectedCountry={selectedCountry}
+                selectedCity={selectedCity}
+                stampedCityIds={stampedCityIds}
+                onSelectCountry={onSelectCountry}
+                onSelectCity={onSelectCity}
+              />
             ) : (
               <OfflineAtlasCanvas
                 selectedCountry={selectedCountry}
                 selectedCity={selectedCity}
                 stampedCityIds={stampedCityIds}
-                onSelectCountry={(country) => onSelectCountry(country)}
+                onSelectCountry={onSelectCountry}
                 onSelectCity={onSelectCity}
               />
             )}
 
-            {/* Quiet top-left map overlay breadcrumb (keeps Google Maps logo unobstructed) */}
+            {/* Quiet top-left map overlay breadcrumb */}
             <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-lg border border-[#D7DDCE]/80 bg-[#F3EFE5]/95 px-3 py-1.5 text-xs text-[#263F35] shadow-xs">
               <span className="font-medium">Level: </span>
               <span>{selectedCountry ? `Dunia / ${selectedCountry.name}` : 'Dunia (Pilih Negara)'}</span>

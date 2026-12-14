@@ -17,6 +17,7 @@ import {
   LINGUA_PHRASES,
 } from '../data/lingua';
 import type { LinguaCategory, LinguaEntry, LinguaLanguageCode } from '../types/navora';
+import { AiAssistantPanel } from './AiAssistantPanel';
 import { buildFlashcardQuestion, filterLinguaEntries } from '../utils/lingua';
 import { speakText } from '../utils/speech';
 
@@ -172,6 +173,8 @@ export const LinguaView: React.FC = () => {
           })}
         </div>
       </div>
+
+      <AiAssistantPanel targetLanguage={targetMeta.name} />
 
       {mode === 'dictionary' ? (
         <div className="space-y-5">

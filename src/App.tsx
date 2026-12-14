@@ -42,7 +42,6 @@ export default function App() {
   const [selectedCountry, setSelectedCountry] = useState<CountryData | null>(null);
   const [selectedCity, setSelectedCity] = useState<CityData | null>(null);
   const [radarCityId, setRadarCityId] = useState<string | null>(null);
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   // Persisted offline state
   const [stamps, setStamps] = useState<PassportStamp[]>(() =>
@@ -66,13 +65,6 @@ export default function App() {
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.CHECKLIST_ITEMS, checklistItems);
   }, [checklistItems]);
-
-  // Listen for Google Maps Platform quota banner event
-  useEffect(() => {
-    const handleQuotaExceeded = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
-    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
-  }, []);
 
   const handleSelectCountry = (country: CountryData | null) => {
     setSelectedCountry(country);
@@ -180,24 +172,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3EFE5] text-[#263F35] flex flex-col pb-20 md:pb-0">
-      {/* Required Google Maps Platform Demo Quota Notice (only shown if quota event fires) */}
-      {quotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-
       {/* Strict 3-Zone Editorial Top Navigation Bar (#263F35 Deep Forest Green) */}
       <header className="sticky top-0 z-30 border-b border-[#1B2E26] bg-[#263F35] text-[#F3EFE5]">
         <div className="mx-auto flex h-14 md:h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
@@ -310,7 +284,7 @@ export default function App() {
             Navora <span className="font-sans text-xs text-[#68765A]">· #temanterbangmu · Asisten Perjalanan Offline-First</span>
           </p>
           <p>
-            Peta interaktif didukung Google Maps Platform &amp; Atlas Offline Navora.
+            Peta interaktif didukung OpenStreetMap &amp; Atlas Offline Navora.
           </p>
         </div>
       </footer>
