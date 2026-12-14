@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
   CheckSquare,
   Compass,
   Globe2,
+  LayoutDashboard,
+  LogIn,
   Languages,
+  ShieldCheck,
 } from 'lucide-react';
+import { useAuth } from './auth/AuthProvider';
 import { ChecklistView } from './components/ChecklistView';
 import { CityExplorationDrawer } from './components/CityExplorationDrawer';
 import { ExploreMapView } from './components/ExploreMapView';
@@ -38,6 +43,7 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: React.FC<{ className?:
 ];
 
 export default function App() {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>('explore');
   const [selectedCountry, setSelectedCountry] = useState<CountryData | null>(null);
   const [selectedCity, setSelectedCity] = useState<CityData | null>(null);
@@ -221,6 +227,28 @@ export default function App() {
 
           {/* Zone 3: Primary Passport Action (+ PWA Install when browser offers it) */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              to={user ? (user.role === 'admin' ? '/admin' : '/dashboard') : '/masuk'}
+              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-[#D7DDCE]/40 px-3 py-2 text-xs font-semibold text-[#F3EFE5] hover:border-[#B49A67] hover:text-[#B49A67] transition-colors whitespace-nowrap shrink-0"
+            >
+              {user ? (
+                <>
+                  {user.role === 'admin' ? (
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#B49A67] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <LayoutDashboard className="h-3.5 w-3.5 text-[#B49A67] shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="max-w-[8rem] truncate">
+                    {user.role === 'admin' ? 'Superadmin' : user.name.split(' ')[0]}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-3.5 w-3.5 text-[#B49A67] shrink-0" aria-hidden="true" />
+                  Masuk
+                </>
+              )}
+            </Link>
             <PWAInstallButton />
             <button
               type="button"

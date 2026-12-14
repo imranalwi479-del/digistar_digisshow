@@ -114,6 +114,13 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Auth.js + REST API run in server/index.ts on port 4000.
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:4000',
+          changeOrigin: false,
+        },
+      },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
